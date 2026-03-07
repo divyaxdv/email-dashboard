@@ -2,6 +2,9 @@ import React from "react";
 import Prism from "./Prism";
 
 function Home() {
+  const loginWithGoogle = () => {
+    window.location.href = "http://127.0.0.1:8000/auth/google";
+  };
   return (
     <div style={{ width: "100%", height: "100vh", position: "relative" }}>
       
@@ -61,7 +64,7 @@ function Home() {
           onMouseOut={(e) => {
             e.target.style.opacity = "1";
             e.target.style.transform = "scale(1)";
-          }}
+          }}onClick={loginWithGoogle}
         >
           Login
         </button>
