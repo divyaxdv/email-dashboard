@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import SearchBar from "./SearchBar";
-import { syncEmails } from "../service/api";
 
 const SyncIcon = ({ spin }) => (
   <svg className={`w-5 h-5 shrink-0 ${spin ? "animate-spin" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -36,7 +35,6 @@ function Header({ onSync, onSearch, days: daysProp, onDaysChange }) {
     setSyncing(true);
     setError(null);
     try {
-      await syncEmails(days);
       await onSync?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sync failed");
