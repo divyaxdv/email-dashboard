@@ -11,6 +11,7 @@ Route::get('/auth/google/callback', [GmailController::class, 'handleGoogleCallba
 Route::prefix('api')->group(function () {
     Route::get('/auth/exchange-key', [GmailController::class, 'exchangeKey']);
     Route::post('/sync-emails', [EmailController::class, 'syncEmails']);
+    Route::post('/sync-thread', [EmailController::class, 'syncThreadOnly']);
     Route::get('/emails', [EmailController::class, 'getEmails']);
     Route::get('/emails/{thread_id}', [EmailController::class, 'getThread']);
     Route::get('/search', [EmailController::class, 'searchEmails']);

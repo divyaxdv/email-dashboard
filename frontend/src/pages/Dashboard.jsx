@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import Header from "../components/Header";
 import EmailList from "../components/EmailList";
 import EmailViewer from "../components/EmailVeiwer";
-import { getEmails, getThread, searchEmails, exchangeAuthKey } from "../service/api";
+import { getEmails, getThread, searchEmails, syncThread, exchangeAuthKey } from "../service/api";
 
 function Dashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -85,10 +85,15 @@ function Dashboard() {
     }
   }, [loadEmails]);
 
-  const handleReplySent = useCallback(async () => {
-    await doSync();
-    loadThread();
-  }, [doSync, loadThread]);
+  const handleReplySent = useCallback(async (threadId) => {
+    try {
+      if (threadId) await syncThread(threadId);
+      await loadEmails(1);
+      await loadThread();
+    } catch (err) {
+      console.error(err);
+    }
+  }, [loadEmails, loadThread]);
 
   const handleSelectEmail = useCallback((email) => {
     setSelectedEmail(email);

@@ -107,14 +107,17 @@ class EmailController extends Controller
         set_time_limit(300); // 5 min – pagination may require many Gmail API calls
 
         $days = (int) $request->input('days', 5);
-        $maxThreads = min(300, max(100, $days * 25)); // 5d=125, 30d=300
+        $days = max(1, $days);
+        $maxThreads = min(300, max(100, $days * 25));
         $maxResults = 500;
-        $cutoff = now()->subDays($days);
+        // 1 = today only, 2 = today + yesterday, etc. (calendar days)
+        $afterDate = now()->subDays($days - 1)->startOfDay();
+        $cutoff = $afterDate;
 
         $client = $this->getClient();
         $service = new Gmail($client);
 
-        $query = 'newer_than:' . $days . 'd';
+        $query = 'after:' . $afterDate->format('Y/m/d');
 
         $syncedThreadIds = [];
         $threadCount = 0;
@@ -160,6 +163,22 @@ class EmailController extends Controller
         return response()->json([
             'status' => 'Emails synced successfully'
         ]);
+    }
+
+    /**
+     * Sync a single thread (e.g. after replying) so the new message appears without full inbox sync.
+     */
+    public function syncThreadOnly(Request $request)
+    {
+        $threadId = $request->input('thread_id');
+        if (!$threadId || !is_string($threadId)) {
+            return response()->json(['error' => 'thread_id required'], 422);
+        }
+        $client = $this->getClient();
+        $service = new Gmail($client);
+        $cutoff = now()->subYears(10); // Include all messages in the thread
+        $this->syncThread($service, $threadId, $cutoff);
+        return response()->json(['status' => 'Thread synced']);
     }
 
     private function syncThread(Gmail $service, string $threadId, \DateTimeInterface $cutoff): void

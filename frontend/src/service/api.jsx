@@ -51,6 +51,19 @@ export async function syncEmails(days = 5) {
   return parseResponse(res);
 }
 
+export async function syncThread(threadId) {
+  const res = await fetch(`${BASE_URL}/sync-thread`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify({ thread_id: threadId }),
+  });
+  return parseResponse(res);
+}
+
 export async function getEmails(page = 1, perPage = 50) {
   const params = new URLSearchParams({ page: String(page), per_page: String(perPage) });
   const res = await fetch(`${BASE_URL}/emails?${params}`, {

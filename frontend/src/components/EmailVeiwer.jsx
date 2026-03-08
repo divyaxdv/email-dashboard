@@ -43,7 +43,14 @@ function formatDateTime(dateStr) {
   if (!dateStr) return "";
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return "";
-  return d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  const now = new Date();
+  const sameDay = d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+  if (sameDay) return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const diffMs = now - d;
+  const diffDays = Math.floor(diffMs / 86400000);
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays < 7) return d.toLocaleDateString([], { weekday: "short" });
+  return d.toLocaleDateString([], { month: "short", day: "numeric", year: d.getFullYear() !== now.getFullYear() ? "numeric" : undefined });
 }
 
 const BackIcon = () => (
@@ -52,11 +59,29 @@ const BackIcon = () => (
   </svg>
 );
 
+const CheckIcon = () => (
+  <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+  </svg>
+);
+const XIcon = () => (
+  <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+  </svg>
+);
+
 function EmailViewer({ threadEmails, subject, onReplySent, onBack }) {
   const [replyBody, setReplyBody] = useState("");
   const [replyFiles, setReplyFiles] = useState([]);
   const [sending, setSending] = useState(false);
+  const [toast, setToast] = useState(null);
   const fileInputRef = React.useRef(null);
+
+  React.useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   if (!threadEmails || threadEmails.length === 0) {
     return (
@@ -72,7 +97,33 @@ function EmailViewer({ threadEmails, subject, onReplySent, onBack }) {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-white">
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-white relative">
+      {/* Toast */}
+      {toast && (
+        <div
+          className={`absolute top-4 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-sm z-20 flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg transition-all ${
+            toast.type === "success"
+              ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
+              : "bg-red-50 border border-red-200 text-red-800"
+          }`}
+          role="alert"
+        >
+          {toast.type === "success" ? (
+            <CheckIcon className="text-emerald-600 shrink-0" />
+          ) : (
+            <XIcon className="text-red-600 shrink-0" />
+          )}
+          <p className="text-sm font-medium flex-1">{toast.message}</p>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className={`p-1 rounded hover:bg-black/5 ${toast.type === "success" ? "text-emerald-600" : "text-red-600"}`}
+            aria-label="Dismiss"
+          >
+            <XIcon className="w-4 h-4" />
+          </button>
+        </div>
+      )}
       {/* Subject header */}
       <div className="shrink-0 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 bg-white">
         <div className="flex items-center gap-3">
@@ -157,9 +208,10 @@ function EmailViewer({ threadEmails, subject, onReplySent, onBack }) {
               setReplyBody("");
               setReplyFiles([]);
               if (fileInputRef.current) fileInputRef.current.value = "";
-              onReplySent?.();
+              setToast({ message: "Reply sent successfully!", type: "success" });
+              onReplySent?.(lastEmail.thread_id);
             } catch (err) {
-              console.error(err);
+              setToast({ message: err?.message || "Failed to send reply.", type: "error" });
             } finally {
               setSending(false);
             }
@@ -168,7 +220,7 @@ function EmailViewer({ threadEmails, subject, onReplySent, onBack }) {
           className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm hover:shadow"
         >
           <SendIcon />
-          {sending ? "Sending..." : "Send Reply"}
+          {sending ? "Sending..." : "Send"}
         </button>
       </div>
 
