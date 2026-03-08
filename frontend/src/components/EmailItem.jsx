@@ -7,7 +7,7 @@ function decodeSnippet(str) {
   return el.value;
 }
 
-function EmailItem({ email, onClick, isSelected }) {
+function EmailItem({ email, messageCount, onClick, isSelected }) {
   return (
     <div
       onClick={onClick}
@@ -22,6 +22,11 @@ function EmailItem({ email, onClick, isSelected }) {
       <div className="text-xs text-gray-500">
         {decodeSnippet(email.snippet)}
       </div>
+      {messageCount > 1 && (
+        <div className="text-xs text-blue-600 mt-1">
+          {messageCount} messages
+        </div>
+      )}
     </div>
   );
 }
