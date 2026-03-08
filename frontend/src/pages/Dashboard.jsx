@@ -3,13 +3,14 @@ import { useSearchParams } from "react-router-dom";
 import Header from "../components/Header";
 import EmailList from "../components/EmailList";
 import EmailViewer from "../components/EmailVeiwer";
-import { getEmails, getThread, searchEmails, exchangeAuthKey } from "../service/api";
+import { getEmails, getThread, searchEmails, syncEmails, exchangeAuthKey } from "../service/api";
 
 function Dashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [emails, setEmails] = useState([]);
   const [selectedEmail, setSelectedEmail] = useState(null);
   const [threadEmails, setThreadEmails] = useState([]);
+  const [days, setDays] = useState(5);
 
   const loadEmails = useCallback(async () => {
     try {
@@ -59,6 +60,20 @@ function Dashboard() {
     }
   }, [selectedEmail]);
 
+  const doSync = useCallback(async () => {
+    try {
+      await syncEmails(days);
+      loadEmails();
+    } catch (err) {
+      console.error(err);
+    }
+  }, [days, loadEmails]);
+
+  const handleReplySent = useCallback(async () => {
+    await doSync();
+    loadThread();
+  }, [doSync, loadThread]);
+
   useEffect(() => {
     if (!selectedEmail) return;
     let cancelled = false;
@@ -85,11 +100,11 @@ function Dashboard() {
 
   return (
     <div className="flex flex-col h-screen">
-      <Header onSync={loadEmails} onSearch={handleSearch} />
+      <Header onSync={doSync} onSearch={handleSearch} days={days} onDaysChange={setDays} />
 
       <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
         <EmailList threads={threads} setSelectedEmail={setSelectedEmail} selectedEmail={selectedEmail} />
-        <EmailViewer threadEmails={selectedEmail ? threadEmails : []} subject={selectedEmail?.subject} onReplySent={loadThread} />
+        <EmailViewer threadEmails={selectedEmail ? threadEmails : []} subject={selectedEmail?.subject} onReplySent={handleReplySent} />
       </div>
     </div>
   );

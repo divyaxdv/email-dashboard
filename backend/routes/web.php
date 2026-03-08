@@ -15,4 +15,6 @@ Route::prefix('api')->group(function () {
     Route::get('/emails/{thread_id}', [EmailController::class, 'getThread']);
     Route::get('/search', [EmailController::class, 'searchEmails']);
     Route::post('/reply', [EmailController::class, 'replyEmail']);
+    Route::get('/attachments/{message_id}/{attachment_id}', [EmailController::class, 'downloadAttachment'])
+        ->where(['message_id' => '[a-zA-Z0-9_-]+', 'attachment_id' => '[a-zA-Z0-9_-]+']);
 });

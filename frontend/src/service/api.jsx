@@ -69,6 +69,21 @@ export async function getThread(threadId) {
   return parseResponse(res);
 }
 
+export async function downloadAttachment(messageId, attachmentId, filename) {
+  const res = await fetch(
+    `${BASE_URL}/attachments/${encodeURIComponent(messageId)}/${encodeURIComponent(attachmentId)}`,
+    { credentials: "include" }
+  );
+  if (!res.ok) throw new Error("Failed to download");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename || "attachment";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export async function searchEmails(query) {
   const res = await fetch(`${BASE_URL}/search?q=${encodeURIComponent(query)}`, {
     method: "GET",
@@ -78,20 +93,27 @@ export async function searchEmails(query) {
   return parseResponse(res);
 }
 
-export async function replyEmail({ threadId, to, subject, body }) {
+export async function replyEmail({ threadId, to, subject, body, files = [] }) {
+  const hasFiles = files && files.length > 0;
+  const bodyData = hasFiles
+    ? (() => {
+        const fd = new FormData();
+        fd.append("thread_id", threadId);
+        fd.append("to", to);
+        fd.append("subject", subject);
+        fd.append("body", body);
+        for (const file of files) {
+          fd.append("attachments[]", file);
+        }
+        return fd;
+      })()
+    : JSON.stringify({ thread_id: threadId, to, subject, body });
+
   const res = await fetch(`${BASE_URL}/reply`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Accept": "application/json",
-    },
+    headers: hasFiles ? { "Accept": "application/json" } : { "Content-Type": "application/json", "Accept": "application/json" },
     credentials: "include",
-    body: JSON.stringify({
-      thread_id: threadId,
-      to,
-      subject,
-      body,
-    }),
+    body: bodyData,
   });
 
   return parseResponse(res);

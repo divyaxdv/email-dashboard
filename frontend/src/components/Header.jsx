@@ -2,8 +2,10 @@ import React, { useState } from "react";
 import SearchBar from "./SearchBar";
 import { syncEmails } from "../service/api";
 
-function Header({ onSync, onSearch }) {
-  const [days, setDays] = useState(5);
+function Header({ onSync, onSearch, days: daysProp, onDaysChange }) {
+  const [localDays, setLocalDays] = useState(5);
+  const days = daysProp ?? localDays;
+  const handleDaysChange = onDaysChange ?? setLocalDays;
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState(null);
 
@@ -29,7 +31,7 @@ function Header({ onSync, onSearch }) {
         <select
           className="border p-2 rounded"
           value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
+          onChange={(e) => handleDaysChange(Number(e.target.value))}
         >
           <option value={5}>5 days</option>
           <option value={7}>7 days</option>

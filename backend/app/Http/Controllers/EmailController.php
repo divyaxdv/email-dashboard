@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Google\Client;
 use Google\Service\Gmail;
 use App\Models\Email;
+use App\Models\Attachment;
 
 class EmailController extends Controller
 {
@@ -160,6 +161,7 @@ class EmailController extends Controller
 
             $subject = '';
             $sender = '';
+            $receiver = '';
 
             foreach ($headers as $header) {
                 if ($header->getName() === 'Subject') {
@@ -168,20 +170,63 @@ class EmailController extends Controller
                 if ($header->getName() === 'From') {
                     $sender = $header->getValue();
                 }
+                if ($header->getName() === 'To') {
+                    $receiver = $header->getValue();
+                }
             }
 
             $body = $this->extractBody($payload);
 
-            Email::updateOrCreate(
+            $email = Email::updateOrCreate(
                 ['message_id' => $msg->getId()],
                 [
                     'thread_id' => $msg->getThreadId(),
                     'subject' => $subject,
                     'sender' => $sender,
+                    'receiver' => $receiver,
                     'snippet' => $msg->getSnippet(),
                     'body' => $body
                 ]
             );
+
+            $email->attachments()->delete();
+            foreach ($this->collectAttachments($payload, $msg->getId()) as $att) {
+                $email->attachments()->create($att);
+            }
+        }
+    }
+
+    private function collectAttachments($payload, string $messageId): array
+    {
+        $attachments = [];
+        $this->collectAttachmentParts($payload, $messageId, $attachments);
+        return $attachments;
+    }
+
+    private function collectAttachmentParts($payload, string $messageId, array &$attachments): void
+    {
+        $parts = $payload->getParts();
+        if (!$parts) {
+            return;
+        }
+
+        foreach ($parts as $part) {
+            $partBody = $part->getBody();
+            $attachmentId = $partBody ? $partBody->getAttachmentId() : null;
+
+            if ($attachmentId) {
+                $attachments[] = [
+                    'message_id' => $messageId,
+                    'attachment_id' => $attachmentId,
+                    'filename' => $part->getFilename() ?: 'attachment',
+                    'mime_type' => $part->getMimeType(),
+                    'size' => $partBody ? (int) ($partBody->getSize() ?? 0) : 0,
+                ];
+            }
+
+            if ($part->getParts()) {
+                $this->collectAttachmentParts($part, $messageId, $attachments);
+            }
         }
     }
 
@@ -192,7 +237,8 @@ class EmailController extends Controller
 
     public function getThread($thread_id)
     {
-        return Email::where('thread_id', $thread_id)
+        return Email::with('attachments')
+            ->where('thread_id', $thread_id)
             ->orderBy('created_at', 'asc')
             ->get();
     }
@@ -213,10 +259,12 @@ class EmailController extends Controller
             'thread_id' => 'required|string',
             'to' => 'required|string',
             'subject' => 'nullable|string',
-            'body' => 'required|string',
+            'body' => 'nullable|string',
+            'attachments' => 'nullable|array',
+            'attachments.*' => 'file|max:10240',
         ]);
 
-        $subject = $validated['subject'] ?: '(no subject)';
+        $subject = ($validated['subject'] ?? '') ?: '(no subject)';
 
         $client = $this->getClient();
         $service = new Gmail($client);
@@ -225,16 +273,34 @@ class EmailController extends Controller
         $from = $profile->getEmailAddress();
 
         $to = $validated['to'];
-        $body = $validated['body'];
+        $body = $validated['body'] ?? '';
+        $attachments = $validated['attachments'] ?? [];
 
         $subjectLine = str_starts_with(strtolower($subject), 're:') ? $subject : 'Re: ' . $subject;
 
+        $boundary = '----=_Part_' . uniqid();
         $rawMessage = "From: {$from}\r\n";
         $rawMessage .= "To: {$to}\r\n";
         $rawMessage .= "Subject: {$subjectLine}\r\n";
-        $rawMessage .= "Content-Type: text/plain; charset=UTF-8\r\n";
-        $rawMessage .= "\r\n";
-        $rawMessage .= $body;
+        $rawMessage .= "MIME-Version: 1.0\r\n";
+
+        if (count($attachments) > 0) {
+            $rawMessage .= "Content-Type: multipart/mixed; boundary=\"{$boundary}\"\r\n\r\n";
+            $rawMessage .= "--{$boundary}\r\n";
+            $rawMessage .= "Content-Type: text/plain; charset=UTF-8\r\n\r\n";
+            $rawMessage .= $body . "\r\n";
+            foreach ($attachments as $file) {
+                $rawMessage .= "--{$boundary}\r\n";
+                $rawMessage .= "Content-Type: " . ($file->getMimeType() ?: 'application/octet-stream') . "; name=\"" . addslashes($file->getClientOriginalName()) . "\"\r\n";
+                $rawMessage .= "Content-Transfer-Encoding: base64\r\n";
+                $rawMessage .= "Content-Disposition: attachment; filename=\"" . addslashes($file->getClientOriginalName()) . "\"\r\n\r\n";
+                $rawMessage .= chunk_split(base64_encode($file->get())) . "\r\n";
+            }
+            $rawMessage .= "--{$boundary}--";
+        } else {
+            $rawMessage .= "Content-Type: text/plain; charset=UTF-8\r\n\r\n";
+            $rawMessage .= $body;
+        }
 
         $message = new \Google\Service\Gmail\Message();
         $message->setRaw(str_replace(['+', '/'], ['-', '_'], base64_encode(str_replace(["\r", "\n"], ["", "\r\n"], $rawMessage))));
@@ -243,5 +309,30 @@ class EmailController extends Controller
         $service->users_messages->send('me', $message);
 
         return response()->json(['status' => 'Reply sent successfully']);
+    }
+
+    public function downloadAttachment(string $messageId, string $attachmentId)
+    {
+        $client = $this->getClient();
+        $service = new Gmail($client);
+
+        $attachment = $service->users_messages_attachments->get('me', $messageId, $attachmentId);
+        $data = $attachment->getData();
+        if (!$data) {
+            abort(404, 'Attachment not found');
+        }
+
+        $content = base64_decode(str_replace(['-', '_'], ['+', '/'], $data));
+        if ($content === false) {
+            abort(500, 'Failed to decode attachment');
+        }
+
+        $email = Email::where('message_id', $messageId)->first();
+        $att = $email?->attachments()->where('attachment_id', $attachmentId)->first();
+        $filename = $att?->filename ?: 'attachment';
+
+        return response($content)
+            ->header('Content-Type', $att?->mime_type ?? 'application/octet-stream')
+            ->header('Content-Disposition', 'attachment; filename="' . addslashes($filename) . '"');
     }
 }
