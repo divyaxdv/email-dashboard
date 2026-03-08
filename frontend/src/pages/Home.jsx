@@ -3,7 +3,7 @@ import Prism from "./Prism";
 
 function Home() {
   const loginWithGoogle = () => {
-    window.location.href = "http://127.0.0.1:8000/auth/google";
+    window.location.href = "http://localhost:8000/auth/google";
   };
   return (
     <div style={{ width: "100%", height: "100vh", position: "relative" }}>
