@@ -39,6 +39,13 @@ const SendIcon = () => (
   </svg>
 );
 
+function formatDateTime(dateStr) {
+  if (!dateStr) return "";
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+
 const BackIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -171,7 +178,10 @@ function EmailViewer({ threadEmails, subject, onReplySent, onBack }) {
           {threadEmails.map((email) => (
             <article key={email.id} className="text-gray-800">
               <div className="text-sm text-gray-600 mb-4 space-y-1">
-                <div><span className="font-medium text-gray-700">From:</span> {email.sender}</div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div><span className="font-medium text-gray-700">From:</span> {email.sender}</div>
+                  <span className="text-gray-500">{formatDateTime(email.internal_date || email.created_at)}</span>
+                </div>
                 {email.receiver && (
                   <div><span className="font-medium text-gray-700">To:</span> {email.receiver}</div>
                 )}

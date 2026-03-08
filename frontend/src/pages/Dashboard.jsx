@@ -3,20 +3,26 @@ import { useSearchParams } from "react-router-dom";
 import Header from "../components/Header";
 import EmailList from "../components/EmailList";
 import EmailViewer from "../components/EmailVeiwer";
-import { getEmails, getThread, searchEmails, syncEmails, exchangeAuthKey } from "../service/api";
+import { getEmails, getThread, searchEmails, exchangeAuthKey } from "../service/api";
 
 function Dashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [emails, setEmails] = useState([]);
+  const [totalEmails, setTotalEmails] = useState(0);
+  const [page, setPage] = useState(1);
+  const perPage = 50;
   const [selectedEmail, setSelectedEmail] = useState(null);
   const [threadEmails, setThreadEmails] = useState([]);
   const [days, setDays] = useState(5);
-  const [mobileView, setMobileView] = useState("list"); // "list" | "reader"
+  const [mobileView, setMobileView] = useState("list");
+  const [isSearchMode, setIsSearchMode] = useState(false);
 
-  const loadEmails = useCallback(async () => {
+  const loadEmails = useCallback(async (pageNum = 1) => {
     try {
-      const data = await getEmails();
-      setEmails(data);
+      const res = await getEmails(pageNum, perPage);
+      setEmails(res?.data ?? []);
+      setTotalEmails(res?.total ?? 0);
+      setPage(res?.page ?? 1);
     } catch (err) {
       console.error(err);
     }
@@ -24,12 +30,16 @@ function Dashboard() {
 
   const handleSearch = useCallback(async (query) => {
     if (!query) {
-      loadEmails();
+      setIsSearchMode(false);
+      loadEmails(1);
       return;
     }
+    setIsSearchMode(true);
     try {
       const data = await searchEmails(query);
-      setEmails(data);
+      setEmails(Array.isArray(data) ? data : []);
+      setTotalEmails(Array.isArray(data) ? data.length : 0);
+      setPage(1);
     } catch (err) {
       console.error(err);
     }
@@ -44,8 +54,14 @@ function Dashboard() {
       return;
     }
     let cancelled = false;
-    getEmails()
-      .then((data) => { if (!cancelled) setEmails(data); })
+    getEmails(1, perPage)
+      .then((res) => {
+        if (!cancelled && res) {
+          setEmails(res.data ?? []);
+          setTotalEmails(res.total ?? 0);
+          setPage(res.page ?? 1);
+        }
+      })
       .catch(console.error);
     return () => { cancelled = true; };
   }, [searchParams, setSearchParams]);
@@ -63,12 +79,11 @@ function Dashboard() {
 
   const doSync = useCallback(async () => {
     try {
-      await syncEmails(days);
-      loadEmails();
+      await loadEmails(1);
     } catch (err) {
       console.error(err);
     }
-  }, [days, loadEmails]);
+  }, [loadEmails]);
 
   const handleReplySent = useCallback(async () => {
     await doSync();
@@ -100,12 +115,13 @@ function Dashboard() {
       if (!byThread[tid]) byThread[tid] = [];
       byThread[tid].push(email);
     }
+    const dateFor = (e) => new Date(e.internal_date || e.created_at);
     return Object.values(byThread)
       .map((threadEmails) => {
-        const sorted = [...threadEmails].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        const sorted = [...threadEmails].sort((a, b) => dateFor(b) - dateFor(a));
         return { thread_id: sorted[0].thread_id, latest: sorted[0], count: sorted.length };
       })
-      .sort((a, b) => new Date(b.latest.created_at) - new Date(a.latest.created_at));
+      .sort((a, b) => dateFor(b.latest) - dateFor(a.latest));
   }, [emails]);
 
   const showListOnMobile = mobileView === "list";
@@ -127,6 +143,11 @@ function Dashboard() {
             threads={threads}
             setSelectedEmail={handleSelectEmail}
             selectedEmail={selectedEmail}
+            totalEmails={totalEmails}
+            page={page}
+            perPage={perPage}
+            onPageChange={(p) => { setPage(p); loadEmails(p); }}
+            isSearchMode={isSearchMode}
           />
         </div>
 

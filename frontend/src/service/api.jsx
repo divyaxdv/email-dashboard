@@ -51,8 +51,9 @@ export async function syncEmails(days = 5) {
   return parseResponse(res);
 }
 
-export async function getEmails() {
-  const res = await fetch(`${BASE_URL}/emails`, {
+export async function getEmails(page = 1, perPage = 50) {
+  const params = new URLSearchParams({ page: String(page), per_page: String(perPage) });
+  const res = await fetch(`${BASE_URL}/emails?${params}`, {
     method: "GET",
     credentials: "include",
   });

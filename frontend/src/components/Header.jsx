@@ -37,7 +37,7 @@ function Header({ onSync, onSearch, days: daysProp, onDaysChange }) {
     setError(null);
     try {
       await syncEmails(days);
-      onSync?.();
+      await onSync?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sync failed");
     } finally {

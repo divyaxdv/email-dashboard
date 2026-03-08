@@ -15,7 +15,12 @@ class Email extends Model
         'receiver',
         'body',
         'snippet',
+        'internal_date',
         'priority'
+    ];
+
+    protected $casts = [
+        'internal_date' => 'datetime',
     ];
 
     public function attachments(): HasMany

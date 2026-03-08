@@ -104,49 +104,65 @@ class EmailController extends Controller
 
     public function syncEmails(Request $request)
     {
-        set_time_limit(120);
+        set_time_limit(300); // 5 min – pagination may require many Gmail API calls
 
-        $days = $request->input('days', 5);
-        $maxThreads = min(20, (int) ($request->input('max_threads') ?? 20));
+        $days = (int) $request->input('days', 5);
+        $maxThreads = min(300, max(100, $days * 25)); // 5d=125, 30d=300
+        $maxResults = 500;
+        $cutoff = now()->subDays($days);
 
         $client = $this->getClient();
         $service = new Gmail($client);
 
         $query = 'newer_than:' . $days . 'd';
 
-        $messages = $service->users_messages->listUsersMessages('me', [
-            'q' => $query,
-            'maxResults' => min(30, $maxThreads * 2)
-        ]);
-
-        if (!$messages->getMessages()) {
-            return response()->json([
-                'status' => 'No emails found'
-            ]);
-        }
-
         $syncedThreadIds = [];
         $threadCount = 0;
-        foreach ($messages->getMessages() as $message) {
-            if ($threadCount >= $maxThreads) {
+        $pageToken = null;
+
+        do {
+            $params = ['q' => $query, 'maxResults' => $maxResults];
+            if ($pageToken) {
+                $params['pageToken'] = $pageToken;
+            }
+            $response = $service->users_messages->listUsersMessages('me', $params);
+            $messages = $response->getMessages();
+
+            if (!$messages) {
                 break;
             }
-            $msg = $service->users_messages->get('me', $message->getId(), ['format' => 'full']);
-            $threadId = $msg->getThreadId();
 
-            if (!in_array($threadId, $syncedThreadIds)) {
-                $syncedThreadIds[] = $threadId;
-                $this->syncThread($service, $threadId);
-                $threadCount++;
+            foreach ($messages as $message) {
+                if ($threadCount >= $maxThreads) {
+                    break 2;
+                }
+                $msg = $service->users_messages->get('me', $message->getId(), ['format' => 'full']);
+                $threadId = $msg->getThreadId();
+
+                if (!in_array($threadId, $syncedThreadIds)) {
+                    $syncedThreadIds[] = $threadId;
+                    $this->syncThread($service, $threadId, $cutoff);
+                    $threadCount++;
+                }
             }
-        }
+
+            $pageToken = $response->getNextPageToken();
+        } while ($pageToken && $threadCount < $maxThreads);
+
+        // Remove emails older than the selected days range
+        Email::where(function ($q) use ($cutoff) {
+            $q->where('internal_date', '<', $cutoff)
+                ->orWhere(function ($q2) use ($cutoff) {
+                    $q2->whereNull('internal_date')->where('created_at', '<', $cutoff);
+                });
+        })->delete();
 
         return response()->json([
             'status' => 'Emails synced successfully'
         ]);
     }
 
-    private function syncThread(Gmail $service, string $threadId): void
+    private function syncThread(Gmail $service, string $threadId, \DateTimeInterface $cutoff): void
     {
         $thread = $service->users_threads->get('me', $threadId, ['format' => 'full']);
         $messages = $thread->getMessages();
@@ -156,6 +172,14 @@ class EmailController extends Controller
         }
 
         foreach ($messages as $msg) {
+            $internalDate = null;
+            if ($msg->getInternalDate()) {
+                $internalDate = \Carbon\Carbon::createFromTimestampMs((int) $msg->getInternalDate());
+            }
+            // Skip messages older than the selected days range
+            if ($internalDate && $internalDate < $cutoff) {
+                continue;
+            }
             $payload = $msg->getPayload();
             $headers = $payload->getHeaders();
 
@@ -185,7 +209,8 @@ class EmailController extends Controller
                     'sender' => $sender,
                     'receiver' => $receiver,
                     'snippet' => $msg->getSnippet(),
-                    'body' => $body
+                    'body' => $body,
+                    'internal_date' => $internalDate,
                 ]
             );
 
@@ -230,9 +255,19 @@ class EmailController extends Controller
         }
     }
 
-    public function getEmails()
+    public function getEmails(Request $request)
     {
-        return Email::orderBy('created_at', 'desc')->get();
+        $perPage = min(100, max(10, (int) ($request->input('per_page') ?? 50)));
+        $page = max(1, (int) ($request->input('page') ?? 1));
+        $query = Email::orderByRaw('COALESCE(internal_date, created_at) DESC');
+        $total = $query->count();
+        $emails = $query->skip(($page - 1) * $perPage)->take($perPage)->get();
+        return response()->json([
+            'data' => $emails,
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $perPage,
+        ]);
     }
 
     public function getThread($thread_id)

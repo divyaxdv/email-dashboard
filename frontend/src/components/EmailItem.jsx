@@ -1,5 +1,18 @@
 import React from "react";
 
+function formatDate(dateStr) {
+  if (!dateStr) return "";
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return "";
+  const now = new Date();
+  const diffMs = now - d;
+  const diffDays = Math.floor(diffMs / 86400000);
+  if (diffDays === 0) return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays < 7) return d.toLocaleDateString([], { weekday: "short" });
+  return d.toLocaleDateString([], { month: "short", day: "numeric", year: d.getFullYear() !== now.getFullYear() ? "numeric" : undefined });
+}
+
 function decodeSnippet(str) {
   if (!str) return "";
   const el = document.createElement("textarea");
@@ -43,14 +56,19 @@ function EmailItem({ email, messageCount, onClick, isSelected }) {
           <span className={`text-sm truncate ${isSelected ? "font-semibold text-gray-900" : "font-medium text-gray-800"}`}>
             {email.sender}
           </span>
+          <span className="text-xs text-gray-500 shrink-0">
+            {formatDate(email.internal_date || email.created_at)}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-2 mt-0.5">
+          <span className="text-sm text-gray-700 truncate flex-1 min-w-0">
+            {email.subject || "(no subject)"}
+          </span>
           {messageCount > 1 && (
             <span className="shrink-0 text-xs text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
               {messageCount}
             </span>
           )}
-        </div>
-        <div className="text-sm text-gray-700 truncate mt-0.5">
-          {email.subject || "(no subject)"}
         </div>
         {snippet && (
           <div className="text-xs text-gray-500 truncate mt-0.5">
