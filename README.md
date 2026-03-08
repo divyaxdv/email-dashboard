@@ -155,3 +155,4 @@ Frontend runs at **<http://localhost:5173>** (or the port Vite shows).
 ---
 
 ## Demo Video
+https://drive.google.com/file/d/1cCEz7kxy4h2VeN7EsqIwyPkQKtLgOcE_/view?usp=sharing
