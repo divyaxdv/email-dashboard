@@ -11,6 +11,7 @@ function Dashboard() {
   const [selectedEmail, setSelectedEmail] = useState(null);
   const [threadEmails, setThreadEmails] = useState([]);
   const [days, setDays] = useState(5);
+  const [mobileView, setMobileView] = useState("list"); // "list" | "reader"
 
   const loadEmails = useCallback(async () => {
     try {
@@ -74,6 +75,15 @@ function Dashboard() {
     loadThread();
   }, [doSync, loadThread]);
 
+  const handleSelectEmail = useCallback((email) => {
+    setSelectedEmail(email);
+    setMobileView("reader");
+  }, []);
+
+  const handleBackToList = useCallback(() => {
+    setMobileView("list");
+  }, []);
+
   useEffect(() => {
     if (!selectedEmail) return;
     let cancelled = false;
@@ -98,13 +108,42 @@ function Dashboard() {
       .sort((a, b) => new Date(b.latest.created_at) - new Date(a.latest.created_at));
   }, [emails]);
 
+  const showListOnMobile = mobileView === "list";
+  const showReaderOnMobile = mobileView === "reader";
+
   return (
-    <div className="flex flex-col h-screen">
+    <div className="flex flex-col h-screen bg-gray-50">
       <Header onSync={doSync} onSearch={handleSearch} days={days} onDaysChange={setDays} />
 
-      <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
-        <EmailList threads={threads} setSelectedEmail={setSelectedEmail} selectedEmail={selectedEmail} />
-        <EmailViewer threadEmails={selectedEmail ? threadEmails : []} subject={selectedEmail?.subject} onReplySent={handleReplySent} />
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        {/* Email list - hidden on mobile when viewing email */}
+        <div
+          className={`
+            ${showListOnMobile ? "flex" : "hidden"} md:flex
+            flex-col w-full md:w-90 lg:w-100 shrink-0
+          `}
+        >
+          <EmailList
+            threads={threads}
+            setSelectedEmail={handleSelectEmail}
+            selectedEmail={selectedEmail}
+          />
+        </div>
+
+        {/* Email viewer - full width on mobile when selected, always visible on desktop */}
+        <div
+          className={`
+            ${showReaderOnMobile ? "flex" : "hidden"} md:flex
+            flex-1 min-w-0 min-h-0
+          `}
+        >
+          <EmailViewer
+            threadEmails={selectedEmail ? threadEmails : []}
+            subject={selectedEmail?.subject}
+            onReplySent={handleReplySent}
+            onBack={handleBackToList}
+          />
+        </div>
       </div>
     </div>
   );

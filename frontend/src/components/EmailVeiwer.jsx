@@ -14,7 +14,6 @@ function renderBody(body) {
   if (isHtml) {
     return { __html: content };
   }
-  // Plain text: decode entities (e.g. &#39; → '), escape, preserve line breaks, linkify
   const decoded = decodeHtmlEntities(content);
   const escaped = decoded
     .replace(/&/g, "&amp;")
@@ -28,7 +27,25 @@ function renderBody(body) {
   return { __html: withLinks };
 }
 
-function EmailViewer({ threadEmails, subject, onReplySent }) {
+const AttachmentIcon = ({ className = "w-4 h-4" }) => (
+  <svg className={className} fill="currentColor" viewBox="0 0 24 24">
+    <path fillRule="evenodd" d="M18.97 3.659a2.25 2.25 0 00-3.182 0l-10.94 10.94a3.75 3.75 0 105.304 5.303l7.693-7.693a.75.75 0 011.06 1.06l-7.693 7.693a5.25 5.25 0 11-7.424-7.424l10.939-10.94a3.75 3.75 0 115.303 5.303L9.097 18.835a2.25 2.25 0 01-3.182-3.182l7.81-7.81a.75.75 0 011.061 1.06l-7.81 7.81a.75.75 0 001.054 1.068L18.97 6.84a2.25 2.25 0 000-3.182z" clipRule="evenodd" />
+  </svg>
+);
+
+const SendIcon = () => (
+  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+  </svg>
+);
+
+const BackIcon = () => (
+  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+  </svg>
+);
+
+function EmailViewer({ threadEmails, subject, onReplySent, onBack }) {
   const [replyBody, setReplyBody] = useState("");
   const [replyFiles, setReplyFiles] = useState([]);
   const [sending, setSending] = useState(false);
@@ -36,21 +53,40 @@ function EmailViewer({ threadEmails, subject, onReplySent }) {
 
   if (!threadEmails || threadEmails.length === 0) {
     return (
-      <div className="flex-1 p-6 text-gray-500">
-        Select an email to view
+      <div className="flex-1 flex flex-col items-center justify-center p-6 bg-gray-50/50">
+        <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mb-4">
+          <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <p className="text-gray-500 text-sm">Select an email to view</p>
       </div>
     );
   }
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-white">
-      <div className="shrink-0 px-6 py-4 border-b bg-white">
-        <h2 className="text-lg font-semibold text-gray-900">
-          {subject || threadEmails[0]?.subject}
-        </h2>
+      {/* Subject header */}
+      <div className="shrink-0 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 bg-white">
+        <div className="flex items-center gap-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="p-2 -ml-2 rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition-colors md:hidden"
+              aria-label="Back to list"
+            >
+              <BackIcon />
+            </button>
+          )}
+          <h2 className="text-base sm:text-lg font-semibold text-gray-900 truncate flex-1">
+            {subject || threadEmails[0]?.subject}
+          </h2>
+        </div>
       </div>
 
-      <div className="shrink-0 px-6 py-4 border-b bg-gray-50">
+      {/* Reply composer */}
+      <div className="shrink-0 px-4 sm:px-6 py-4 border-b border-gray-200 bg-gray-50/80">
         <label className="block text-sm font-medium text-gray-700 mb-2">Reply</label>
         <div className="relative">
           <textarea
@@ -58,8 +94,16 @@ function EmailViewer({ threadEmails, subject, onReplySent }) {
             onChange={(e) => setReplyBody(e.target.value)}
             placeholder="Write your reply..."
             rows={3}
-            className="w-full border rounded p-3 pr-10 text-sm resize-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white"
+            className="w-full border border-gray-300 rounded-lg p-3 pr-12 text-sm resize-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white transition-shadow placeholder-gray-400"
           />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="absolute right-2 bottom-2 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full transition-colors"
+            title="Attach files"
+          >
+            <AttachmentIcon className="w-5 h-5" />
+          </button>
           <input
             ref={fileInputRef}
             type="file"
@@ -67,23 +111,24 @@ function EmailViewer({ threadEmails, subject, onReplySent }) {
             className="hidden"
             onChange={(e) => setReplyFiles(Array.from(e.target.files || []))}
           />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="absolute right-2 bottom-2 p-1.5 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded"
-            title="Attach files"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
-              <path fillRule="evenodd" d="M18.97 3.659a2.25 2.25 0 00-3.182 0l-10.94 10.94a3.75 3.75 0 105.304 5.303l7.693-7.693a.75.75 0 011.06 1.06l-7.693 7.693a5.25 5.25 0 11-7.424-7.424l10.939-10.94a3.75 3.75 0 115.303 5.303L9.097 18.835l-.008.008-.007.007-.002.002-.003.002A2.25 2.25 0 015.91 15.44l7.81-7.81a.75.75 0 011.061 1.06l-7.81 7.81a.75.75 0 001.054 1.068L18.97 6.84a2.25 2.25 0 000-3.182z" clipRule="evenodd" />
-            </svg>
-          </button>
         </div>
         {replyFiles.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1">
+          <div className="mt-2 flex flex-wrap gap-2">
             {replyFiles.map((f, i) => (
-              <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 bg-gray-200 rounded text-xs">
-                {f.name}
-                <button type="button" onClick={() => setReplyFiles((prev) => prev.filter((_, j) => j !== i))} className="hover:text-red-600">×</button>
+              <span
+                key={i}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-gray-200 rounded-lg text-xs text-gray-700"
+              >
+                <AttachmentIcon className="w-3.5 h-3.5 text-gray-500" />
+                <span className="truncate max-w-30 sm:max-w-45">{f.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setReplyFiles((prev) => prev.filter((_, j) => j !== i))}
+                  className="ml-0.5 p-0.5 rounded hover:bg-gray-300 text-gray-600 hover:text-red-600 transition-colors"
+                  aria-label="Remove"
+                >
+                  ×
+                </button>
               </span>
             ))}
           </div>
@@ -113,61 +158,60 @@ function EmailViewer({ threadEmails, subject, onReplySent }) {
             }
           }}
           disabled={sending || (!replyBody.trim() && replyFiles.length === 0)}
-          className="mt-2 bg-blue-500 text-white px-4 py-2 rounded text-sm font-medium hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm hover:shadow"
         >
+          <SendIcon />
           {sending ? "Sending..." : "Send Reply"}
         </button>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-auto px-6 py-4">
-          <div className="max-w-3xl space-y-8">
-            {threadEmails.map((email) => (
-              <article key={email.id} className="text-gray-800">
-                <div className="text-sm text-gray-600 mb-4 space-y-1">
-                  <div><span className="font-medium">From:</span> {email.sender}</div>
-                  {email.receiver && (
-                    <div><span className="font-medium">To:</span> {email.receiver}</div>
-                  )}
-                </div>
-
-                <div
-                  className="email-body text-[15px] leading-relaxed font-sans antialiased [&_a]:text-blue-600 [&_a]:underline [&_a:hover]:text-blue-800"
-                  style={{ wordBreak: "break-word", overflowWrap: "anywhere" }}
-                  dangerouslySetInnerHTML={renderBody(email.body || email.snippet)}
-                />
-                {email.attachments && email.attachments.length > 0 && (
-                  <div className="mt-4 pt-4 border-t">
-                    <div className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4 shrink-0">
-                        <path fillRule="evenodd" d="M18.97 3.659a2.25 2.25 0 00-3.182 0l-10.94 10.94a3.75 3.75 0 105.304 5.303l7.693-7.693a.75.75 0 011.06 1.06l-7.693 7.693a5.25 5.25 0 11-7.424-7.424l10.939-10.94a3.75 3.75 0 115.303 5.303L9.097 18.835l-.008.008-.007.007-.002.002-.003.002A2.25 2.25 0 015.91 15.44l7.81-7.81a.75.75 0 011.061 1.06l-7.81 7.81a.75.75 0 001.054 1.068L18.97 6.84a2.25 2.25 0 000-3.182z" clipRule="evenodd" />
-                      </svg>
-                      Attachments
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {email.attachments.map((att) => (
-                        <button
-                          key={att.id}
-                          type="button"
-                          onClick={() => downloadAttachment(email.message_id, att.attachment_id, att.filename)}
-                          className="inline-flex items-center gap-2 px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded text-sm text-gray-800 cursor-pointer"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4 shrink-0 text-gray-500">
-                            <path fillRule="evenodd" d="M18.97 3.659a2.25 2.25 0 00-3.182 0l-10.94 10.94a3.75 3.75 0 105.304 5.303l7.693-7.693a.75.75 0 011.06 1.06l-7.693 7.693a5.25 5.25 0 11-7.424-7.424l10.939-10.94a3.75 3.75 0 115.303 5.303L9.097 18.835l-.008.008-.007.007-.002.002-.003.002A2.25 2.25 0 015.91 15.44l7.81-7.81a.75.75 0 011.061 1.06l-7.81 7.81a.75.75 0 001.054 1.068L18.97 6.84a2.25 2.25 0 000-3.182z" clipRule="evenodd" />
-                          </svg>
-                          <span className="truncate max-w-[180px]">{att.filename}</span>
-                          {att.size > 0 && (
-                            <span className="text-gray-500 text-xs">
-                              ({(att.size / 1024).toFixed(1)} KB)
-                            </span>
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+      {/* Thread content */}
+      <div className="flex-1 min-h-0 overflow-auto px-4 sm:px-6 py-4 bg-white">
+        <div className="max-w-3xl space-y-8">
+          {threadEmails.map((email) => (
+            <article key={email.id} className="text-gray-800">
+              <div className="text-sm text-gray-600 mb-4 space-y-1">
+                <div><span className="font-medium text-gray-700">From:</span> {email.sender}</div>
+                {email.receiver && (
+                  <div><span className="font-medium text-gray-700">To:</span> {email.receiver}</div>
                 )}
-              </article>
-            ))}
-          </div>
+              </div>
+
+              <div
+                className="email-body text-[15px] leading-relaxed font-sans antialiased [&_a]:text-blue-600 [&_a]:underline [&_a:hover]:text-blue-800"
+                style={{ wordBreak: "break-word", overflowWrap: "anywhere" }}
+                dangerouslySetInnerHTML={renderBody(email.body || email.snippet)}
+              />
+
+              {email.attachments && email.attachments.length > 0 && (
+                <div className="mt-4 pt-4 border-t border-gray-200">
+                  <div className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2">
+                    <AttachmentIcon />
+                    <span>Attachments</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {email.attachments.map((att) => (
+                      <button
+                        key={att.id}
+                        type="button"
+                        onClick={() => downloadAttachment(email.message_id, att.attachment_id, att.filename)}
+                        className="inline-flex items-center gap-2 px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm text-gray-800 transition-colors cursor-pointer"
+                      >
+                        <AttachmentIcon className="w-4 h-4 text-gray-500 shrink-0" />
+                        <span className="truncate max-w-35 sm:max-w-50">{att.filename}</span>
+                        {att.size > 0 && (
+                          <span className="text-gray-500 text-xs shrink-0">
+                            ({(att.size / 1024).toFixed(1)} KB)
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
       </div>
     </div>
   );
